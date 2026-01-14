@@ -1,9 +1,15 @@
-from pyspark.sql.functions import current_timestamp
-import cosmosConfig from "../../config.py"
+from pyspark.sql.functions import current_timestamp, col, to_json, struct
 
-raw_cosmos_df = spark.read.format("cosmos.oltp").options(**cosmosConfig).load()
+mongoConfig = {
+  "spark.mongodb.read.connection.uri": "mongodb+srv://geveokumuthu_db_user:dataBricks627@cluster0.odvh5ee.mongodb.net/?appName=Cluster0",
+  "spark.mongodb.read.database": "default",
+  "spark.mongodb.read.collection": "fabricData",
+  "spark.mongodb.write.connection.uri": "mongodb+srv://geveokumuthu_db_user:dataBricks627@cluster0.odvh5ee.mongodb.net/?appName=Cluster0",
+  "spark.mongodb.write.database": "default",
+  "spark.mongodb.write.collection": "fabricData"
+}
 
-raw_df = raw_cosmos_df.withColumn("_ingested_at", current_timestamp())
+raw_df = spark.read.format("mongodb").options(**mongoConfig).load()
 
 bronze_data = raw_df.select(
     col("id").alias("doc_id"),
@@ -15,4 +21,4 @@ bronze_data = raw_df.select(
 bronze_data.write.format("delta") \
   .mode("overwrite") \
   .option("overwriteSchema", "true") \
-  .saveAsTable("fabric-data.default.fabric-data-bronze")
+  .saveAsTable("`fabric-data`.default.`fabric-data-bronze`")

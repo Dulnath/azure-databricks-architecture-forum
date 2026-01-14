@@ -1,33 +1,46 @@
-from pyspark.sql.functions import col
+from pyspark.sql.types import StructType, StructField, StringType, IntegerType, TimestampType, DoubleType, ArrayType
+from pyspark.sql.functions import current_timestamp, col, to_json, from_json, struct
+
+product_schema = StructType([
+    StructField("id", StringType(), False),
+    StructField("productId", StringType(), True),
+    StructField("name", StringType(), True),
+    StructField("description", StringType(), True),
+    StructField("categoryName", StringType(), True),
+    StructField("countryOfOrigin", StringType(), True),
+    StructField("inventory", IntegerType(), True),
+    StructField("firstAvailable", TimestampType(), True),
+    StructField("currentPrice", DoubleType(), True),
+    StructField("priceHistory", ArrayType(StructType([
+        StructField("date", TimestampType(), True),
+        StructField("price", DoubleType(), True)
+    ])), True)
+])
+
+review_schema = StructType([
+    StructField("id", StringType(), False),
+    StructField("productId", StringType(), False),
+    StructField("categoryName", StringType(), True),
+    StructField("customerName", StringType(), True),
+    StructField("reviewDate", TimestampType(), True),
+    StructField("stars", IntegerType(), True),
+    StructField("reviewText", StringType(), True)
+])
 
 # Read from Bronze
-bronze_data = spark.read.table("fabric-data.default.fabric-data-bronze")
+bronze_data = spark.read.table("`fabric-data`.default.`fabric-data-bronze`")
 
-# Clean and transform
-product_silver_df = bronze_data.filter(col("doc_type") == "product") \
-    .select(
-    col("id").alias("id"),
-    col("productId").alias("productId"),
-    col("name").alias("name"),
-    col("categoryName").alias("categoryName"),
-    col("inventory").cast("int"),
-    col("currentPrice").cast("decimal(10,2)").alias("currentPrice"),
-    col("firstAvailable").cast("timestamp").alias("firstAvailable"),
-    "priceHistory" 
-)
+product_bronze = bronze_data.filter(col("doc_type") == "product")
+review_bronze = bronze_data.filter(col("doc_type") == "review")
 
-review_silver_df = bronze_data.filter(col("doc_type") == "review") \
-    .select(
-    col("id").alias("id"),
-    col("productId").alias("productId"),
-    col("customerName").alias("customerName"),
-    col("categoryName").alias("categoryName"),
-    col("reviewDate").cast("reviewDate"),
-    col("stars").cast("int").alias("stars"),
-    col("reviewText").alias("reviewText")
-)
+product_silver_df = product_bronze.withColumn("raw_content", from_json(col("raw_content"), product_schema)) \
+                       .select("doc_id", "raw_content.*", "ingestion_time")
+
+review_silver_df = review_bronze.withColumn("raw_content", from_json(col("raw_content"), review_schema)) \
+                       .select("doc_id", "raw_content.*", "ingestion_time")
+
 
 # Write to Silver SQL Table
-product_silver_df.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable("fabric-data.`product-silver`")
+product_silver_df.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable("`fabric-data`.default.`product-silver`")
 
-review_silver_df.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable("fabric-data.`review-silver`")
+review_silver_df.write.format("delta").mode("overwrite").option("overwriteSchema", "true").saveAsTable("`fabric-data`.default.`review-silver`")
